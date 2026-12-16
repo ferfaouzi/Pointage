@@ -30,15 +30,27 @@ def center(n):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
     return (x1 + x2) // 2, (y1 + y2) // 2
 
+def _match(text, contains):
+    for n in nodes():
+        t = (n.get("text") or "") + "|" + (n.get("content-desc") or "")
+        parts = [x.strip() for x in re.split(r"[|\n]|, ", t) if x.strip()]
+        if (contains and text in t) or (not contains and text in parts):
+            return n
+    return None
+
 def find(text, timeout=20, contains=False):
+    """Cherche un élément ; s'il n'est pas visible, fait défiler l'écran vers le bas puis vers le haut."""
     end = time.time() + timeout
+    n = _match(text, contains)
+    if n is not None: return n
+    for direction in ([("540", "1500", "540", "700")] * 4) + ([("540", "700", "540", "1500")] * 8):
+        adb("shell", "input", "swipe", *direction, "300"); time.sleep(0.8)
+        n = _match(text, contains)
+        if n is not None: return n
     while time.time() < end:
-        for n in nodes():
-            t = (n.get("text") or "") + "|" + (n.get("content-desc") or "")
-            parts = [x.strip() for x in re.split(r"[|\n]|, ", t) if x.strip()]
-            if (contains and text in t) or (not contains and text in parts):
-                return n
         time.sleep(1)
+        n = _match(text, contains)
+        if n is not None: return n
     return None
 
 def tap(text, contains=False, timeout=20):
@@ -47,9 +59,14 @@ def tap(text, contains=False, timeout=20):
         shot("introuvable_" + re.sub(r"\W+", "_", text)); fail(f"Élément introuvable : {text}")
     x, y = center(n); adb("shell", "input", "tap", str(x), str(y)); time.sleep(1.5)
 
+def hide_keyboard():
+    ims = adb("shell", "dumpsys", "input_method", check=False)
+    if "mInputShown=true" in ims or "isInputViewShown=true" in ims:
+        adb("shell", "input", "keyevent", "4"); time.sleep(0.8)
+
 def type_into(label, value):
     tap(label, contains=True); adb("shell", "input", "text", value.replace(" ", "%s")); time.sleep(0.5)
-    adb("shell", "input", "keyevent", "111")  # ESC : ferme le clavier
+    hide_keyboard()
 
 def alive():
     return adb("shell", "pidof", PKG, check=False).strip() != ""
@@ -72,14 +89,14 @@ adb("logcat", "-c", check=False)
 adb("shell", "am", "start", "-W", "-n", f"{PKG}/tn.smartrh.app.ui.MainActivity")
 time.sleep(6); check("demarrage")
 
-if find("Créer et démarrer", timeout=10):
+if _match("Première installation — création du compte administrateur", True):
     type_into("Identifiant administrateur", "admin")
     type_into("Nom affiché", "Admin Test")
     type_into("Mot de passe (6", "Test12345")
     type_into("Confirmer le mot de passe", "Test12345")
     tap("Créer et démarrer"); check("apres_installation")
 
-if find("Se connecter", timeout=5):
+if _match("Se connecter", False):
     type_into("Identifiant", "admin"); type_into("Mot de passe", "Test12345")
     tap("Se connecter"); check("apres_connexion")
 
@@ -89,15 +106,11 @@ missing = []
 for label in sys.argv[1:]:
     n = find(label, timeout=8)
     if n is None:
-        adb("shell", "input", "swipe", "500", "1500", "500", "500"); time.sleep(1)
-        n = find(label, timeout=5)
-    if n is None:
         missing.append(label); print(f"::error::Tuile « {label} » introuvable"); continue
     x, y = center(n); adb("shell", "input", "tap", str(x), str(y))
     check("ecran_" + re.sub(r"\W+", "_", label))
     adb("shell", "input", "keyevent", "4"); time.sleep(1.5)
     if not alive(): fail(f"Arrêt après retour depuis {label}")
-    adb("shell", "input", "swipe", "500", "500", "500", "1500"); time.sleep(0.5)
 
 with open(f"{OUT}/logcat.txt", "w") as f: f.write(adb("logcat", "-d", check=False))
 if missing: fail("Tuiles introuvables : " + ", ".join(missing))
