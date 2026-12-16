@@ -16,10 +16,15 @@ def shot(name):
         f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 
 def nodes():
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
-    xml = adb("shell", "cat", "/sdcard/ui.xml")
+    adb("shell", "rm", "-f", "/sdcard/ui.xml", check=False)
+    r = subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/ui.xml"], capture_output=True, text=True)
+    xml = adb("shell", "cat", "/sdcard/ui.xml", check=False)
     try: return list(ET.fromstring(xml).iter("node"))
-    except ET.ParseError: return []
+    except ET.ParseError:
+        print("  [uiautomator] " + (r.stdout + r.stderr).strip()[:200]); return []
+
+def texts():
+    return [t for n in nodes() for t in (n.get("text"), n.get("content-desc")) if t]
 
 def center(n):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
@@ -30,7 +35,8 @@ def find(text, timeout=20, contains=False):
     while time.time() < end:
         for n in nodes():
             t = (n.get("text") or "") + "|" + (n.get("content-desc") or "")
-            if (contains and text in t) or (not contains and text in t.split("|")):
+            parts = [x.strip() for x in re.split(r"[|\n]|, ", t) if x.strip()]
+            if (contains and text in t) or (not contains and text in parts):
                 return n
         time.sleep(1)
     return None
@@ -57,6 +63,7 @@ def fail(msg):
 
 def check(name):
     time.sleep(2); shot(name)
+    print(f"[{name}] " + " | ".join(texts())[:600])
     if not alive(): fail(f"L'application s'est arrêtée à l'étape : {name}")
     crash = adb("logcat", "-d", "-b", "crash", check=False)
     if PKG in crash and "FATAL" in crash: fail(f"Plantage détecté à l'étape : {name}")
@@ -76,7 +83,8 @@ if find("Se connecter", timeout=5):
     type_into("Identifiant", "admin"); type_into("Mot de passe", "Test12345")
     tap("Se connecter"); check("apres_connexion")
 
-shot("accueil")
+check("accueil")
+missing = []
 # Parcours de chaque écran depuis l'accueil, retour arrière entre deux.
 for label in sys.argv[1:]:
     n = find(label, timeout=8)
@@ -84,7 +92,7 @@ for label in sys.argv[1:]:
         adb("shell", "input", "swipe", "500", "1500", "500", "500"); time.sleep(1)
         n = find(label, timeout=5)
     if n is None:
-        print(f"::warning::Tuile « {label} » introuvable"); continue
+        missing.append(label); print(f"::error::Tuile « {label} » introuvable"); continue
     x, y = center(n); adb("shell", "input", "tap", str(x), str(y))
     check("ecran_" + re.sub(r"\W+", "_", label))
     adb("shell", "input", "keyevent", "4"); time.sleep(1.5)
@@ -92,4 +100,5 @@ for label in sys.argv[1:]:
     adb("shell", "input", "swipe", "500", "500", "500", "1500"); time.sleep(0.5)
 
 with open(f"{OUT}/logcat.txt", "w") as f: f.write(adb("logcat", "-d", check=False))
+if missing: fail("Tuiles introuvables : " + ", ".join(missing))
 print("Test de fumée réussi")
