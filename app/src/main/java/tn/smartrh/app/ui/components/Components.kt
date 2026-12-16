@@ -22,8 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -118,9 +118,9 @@ fun monthLabel(m: YearMonth) = m.month.getDisplayName(TextStyle.FULL, FR).replac
 @Composable
 fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        IconButton(onClick = { onChange(month.minusMonths(1)) }) { Icon(Icons.Filled.KeyboardArrowLeft, "Mois précédent") }
+        IconButton(onClick = { onChange(month.minusMonths(1)) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Mois précédent") }
         Text(monthLabel(month), fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.width(180.dp), textAlign = TextAlign.Center)
-        IconButton(onClick = { onChange(month.plusMonths(1)) }) { Icon(Icons.Filled.KeyboardArrowRight, "Mois suivant") }
+        IconButton(onClick = { onChange(month.plusMonths(1)) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Mois suivant") }
     }
 }
 

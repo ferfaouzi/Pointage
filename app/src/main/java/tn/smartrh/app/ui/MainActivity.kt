@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,11 +79,11 @@ fun Root(state: AppState, activity: MainActivity) {
             if (state.user != null) TopAppBar(
                 title = { Text(state.route.title) },
                 navigationIcon = {
-                    if (state.stack.size > 1) IconButton(onClick = { state.back() }) { Icon(Icons.Filled.ArrowBack, "Retour", tint = Color.White) }
+                    if (state.stack.size > 1) IconButton(onClick = { state.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour", tint = Color.White) }
                 },
                 actions = {
                     IconButton(onClick = { state.home() }) { Icon(Icons.Filled.Home, "Accueil", tint = Color.White) }
-                    IconButton(onClick = { state.logout() }) { Icon(Icons.Filled.ExitToApp, "Déconnexion", tint = Color.White) }
+                    IconButton(onClick = { state.logout() }) { Icon(Icons.AutoMirrored.Filled.ExitToApp, "Déconnexion", tint = Color.White) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Navy, titleContentColor = Color.White),
             )
