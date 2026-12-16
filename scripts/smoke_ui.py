@@ -43,7 +43,9 @@ def find(text, timeout=20, contains=False):
     end = time.time() + timeout
     n = _match(text, contains)
     if n is not None: return n
-    for direction in ([("540", "1500", "540", "700")] * 4) + ([("540", "700", "540", "1500")] * 8):
+    up = (str(W // 2), str(H * 3 // 4), str(W // 2), str(H // 4))
+    down = (up[0], up[3], up[0], up[1])
+    for direction in [up] * 4 + [down] * 8:
         adb("shell", "input", "swipe", *direction, "300"); time.sleep(0.8)
         n = _match(text, contains)
         if n is not None: return n
@@ -85,6 +87,9 @@ def check(name):
     crash = adb("logcat", "-d", "-b", "crash", check=False)
     if PKG in crash and "FATAL" in crash: fail(f"Plantage détecté à l'étape : {name}")
 
+size = re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]
+W, H = int(size[0]), int(size[1])
+print(f"Écran : {W}x{H}")
 adb("logcat", "-c", check=False)
 adb("shell", "am", "start", "-W", "-n", f"{PKG}/tn.smartrh.app.ui.MainActivity")
 time.sleep(6); check("demarrage")

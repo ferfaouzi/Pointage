@@ -132,7 +132,7 @@ fun DashboardScreen(state: AppState) {
         item { MonthSelector(m) { state.month = it } }
         item {
             Section("Indicateurs du mois") {
-                data.kpis.forEach { k -> KeyValue(k.label, Money.format(k.value) + " " + k.unit + (k.deltaPercent?.let { "  (${if (it.signum() >= 0) "+" else ""}${it.toPlainString()} %)" } ?: "")) }
+                data.kpis.forEach { k -> KeyValue(k.label, (if (k.unit == "DT") Money.format(k.value) else k.value.stripTrailingZeros().toPlainString()) + " " + k.unit + (k.deltaPercent?.let { "  (${if (it.signum() >= 0) "+" else ""}${it.toPlainString()} %)" } ?: "")) }
                 KeyValue("Taux d'absentéisme", data.abs.toPlainString() + " %", bold = true)
             }
         }
