@@ -1,4 +1,2 @@
-plugins {
-    kotlin("jvm") version "2.0.21" apply false
-    kotlin("plugin.serialization") version "2.0.21" apply false
-}
+// Les versions des plugins sont centralisées dans settings.gradle.kts (pluginManagement)
+// afin que chaque module charge ses plugins Kotlin/Android dans le même classloader.
