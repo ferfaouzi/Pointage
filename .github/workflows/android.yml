@@ -73,7 +73,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb install -r dist/SmartRH-Payroll-2027.apk
-            python3 scripts/smoke_ui.py "Pointage" "Planning" "Employés" "Congés" "Paie" "Grille salariale" "Règles légales" "Avances et prêts" "États et exports" "Tableaux de bord" "Assistant IA" "Journal d'audit" "Utilisateurs" "Paramètres"
+            python3 -u scripts/smoke_ui.py "Pointage" "Planning" "Employés" "Congés" "Paie" "Grille salariale" "Règles légales" "Avances et prêts" "États et exports" "Tableaux de bord" "Assistant IA" "Journal d'audit" "Utilisateurs" "Paramètres"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

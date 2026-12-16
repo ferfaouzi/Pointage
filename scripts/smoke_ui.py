@@ -89,14 +89,14 @@ adb("logcat", "-c", check=False)
 adb("shell", "am", "start", "-W", "-n", f"{PKG}/tn.smartrh.app.ui.MainActivity")
 time.sleep(6); check("demarrage")
 
-if _match("Première installation — création du compte administrateur", True):
-    type_into("Identifiant administrateur", "admin")
+if _match("Première installation — création du compte administrateur", True) is not None:
+    # L'identifiant est prérempli avec « admin ».
     type_into("Nom affiché", "Admin Test")
     type_into("Mot de passe (6", "Test12345")
     type_into("Confirmer le mot de passe", "Test12345")
     tap("Créer et démarrer"); check("apres_installation")
 
-if _match("Se connecter", False):
+if _match("Se connecter", False) is not None:
     type_into("Identifiant", "admin"); type_into("Mot de passe", "Test12345")
     tap("Se connecter"); check("apres_connexion")
 
