@@ -389,3 +389,101 @@ Toutes les règles sont livrées en **brouillon**, à valider par l'administrate
 ---
 
 *Smart RH & Payroll 2027. Les valeurs réglementaires restent sous la responsabilité de l'entreprise, qui les vérifie et les valide.*
+
+---
+
+## 23. Profil de paie de l'entreprise (version 2027.2)
+
+Le profil de paie reproduit les rubriques des bulletins de l'entreprise.
+
+**Activer le profil.** Allez dans **Paramètres › Paie** et touchez **Activer le profil reconstitué des bulletins de référence**.
+
+**Les rubriques livrées :**
+- heures normales ;
+- heures congés ;
+- heures fériées ;
+- heures nuit (+50 %) ;
+- heures supplémentaires à 25 % et à 50 % ;
+- indemnité de transport (1) ;
+- prime de présence (2) ;
+- prime de transport (22) ;
+- prime production/qualité (25) ;
+- prime de rentrée scolaire (38).
+
+**Modifier une rubrique** (bouton **Modifier**), sans toucher au code :
+- libellé et code imprimé ;
+- mode de calcul ;
+- origine des heures et pourcentage du taux horaire ;
+- montant fixe ;
+- soumission à la CNSS et à l'impôt ;
+- ordre d'affichage ;
+- source, et statut « confirmée ».
+
+Chaque modification crée une nouvelle version du profil, avec un historique.
+
+**Paramètres du profil :**
+- méthode de calcul de l'IRPP ;
+- heures mensuelles (173,33) et jours ouvrables (22) ;
+- seuil des heures supplémentaires à 50 % ;
+- modèle de bulletin, **Industriel** ou **Standard**.
+
+**Revenir au moteur standard.** Un bouton le permet à tout moment. Aucune donnée n'est perdue.
+
+### Variables du mois
+
+Allez dans **Paie**, puis touchez **Variables** sur la ligne du salarié.
+
+**Les quantités d'heures :**
+- Si vous laissez le champ vide, l'application prend les heures du pointage ou des congés.
+- Si vous saisissez une valeur, elle remplace le calcul.
+
+**Les autres variables :**
+- les montants saisis, comme la prime production/qualité ;
+- le prorata des primes fixes, par exemple 20 / 21 ;
+- le solde de congé à imprimer.
+
+**Reprendre l'IRPP et la CSS d'un bulletin historique.** C'est possible, avec une justification obligatoire. L'opération est tracée dans le journal d'audit.
+
+**Reprise des cumuls.** Si l'application est mise en service en cours d'année, saisissez les cumuls de janvier jusqu'au mois de démarrage : **Paramètres › Paie › Reprise des cumuls**. L'IRPP annuel cumulé en a besoin.
+
+### Bulletin « industriel »
+
+Ce modèle reprend la disposition des bulletins de l'entreprise :
+- en-tête et cadre N° AFF C.N.S.S ;
+- identification, Cat. et Ech/Echl ;
+- S.Base/Tx.H, Ouvrable et Solde congé ;
+- tableau Éléments de salaire | quantité ou code | Rémunération | Retenues ;
+- Net à payer ;
+- mode de paiement, période, solde des prêts, Service et Groupe ;
+- une ligne de cumuls annuels.
+
+Depuis un bulletin, le bouton **PDF** utilise le modèle du profil. Le second bouton produit l'autre modèle.
+
+**Pour que le bulletin soit complet, renseignez :**
+- **Fiche salarié :** qualification imprimée, statut, situation familiale, service, groupe, mode de paiement, et le taux horaire si le salarié est payé à l'heure ;
+- **Grille :** le libellé imprimé de chaque échelon (ex. 0/1) et, si besoin, son taux horaire ;
+- **Prêts :** le libellé (ex. Ret Tunisie Télecom) et le code imprimé (ex. 02).
+
+### Classification professionnelle
+
+Allez dans **Grille salariale › Ajouter la classification proposée**. Cela crée trois familles et 13 titres :
+- Opérateur, Opérateur spécialisé, Conducteur de machine, Contrôleur qualité, Maintenancier ;
+- Technicien, Chef d'équipe, Chef de ligne, Agent de maîtrise ;
+- Responsable, Ingénieur, Cadre, Cadre supérieur.
+
+Aucun salaire ni coefficient n'est créé. Rattachez ces titres à vos catégories réelles, puis complétez les qualifications, les échelons, les coefficients et les salaires de votre convention.
+
+### Conformité : fiche originale contre fiche générée
+
+1. Ouvrez la tuile **Conformité** et touchez **Nouveau bulletin original**.
+2. Saisissez les rubriques du bulletin papier (quantités et montants) et associez-le au salarié.
+3. Touchez **Comparer**. L'application recalcule le même mois en simulation, sans rien enregistrer, et compare chaque rubrique et chaque montant.
+4. Chaque écart est expliqué :
+   - quantité différente ;
+   - taux implicite ;
+   - rubrique manquante ;
+   - conséquence d'un écart en amont ;
+   - méthode IRPP.
+5. Les boutons **Rapport PDF** et **Excel** exportent la comparaison de tous les bulletins originaux.
+
+L'analyse des 3 bulletins de référence se trouve dans `docs/FORMULES_PAIE.md`, et les résultats des tests dans `docs/RAPPORT_CONFORMITE.md`.
