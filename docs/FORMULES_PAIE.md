@@ -149,6 +149,24 @@ Valeurs utilisées dans les calculs ci-dessous :
 - C'est la marque d'une **régularisation annuelle à partir des cumuls** de l'année, qui n'apparaissent pas sur ces bulletins.
 - Les bases de CSS qu'on peut en déduire (CSS × 12 / 0,5 %) suivent la même logique.
 
+**Vérification avec les déclarations annuelles de l'employé (2024 et 2025) :**
+
+La formule **annuelle** est confirmée par les déclarations de fin d'année :
+
+| Année | Imposable annuel | IRPP déclaré | IRPP recalculé | CSS déclarée | CSS recalculée (0,5 %) |
+|---|---|---|---|---|---|
+| 2025 (barème LF 2025) | 34 997,238 | 7 041,010 | 7 041,089 | 161,985 | 161,986 |
+| 2024 (ancien barème) | 33 533,192 | 6 998,880 | 6 998,621 | 154,670 | 154,666 |
+
+Calcul : base = imposable annuel − frais professionnels (10 %, plafond 2 000 DT) − 600 DT (chef de famille 300 + 3 enfants × 100), puis barème progressif. La CSS est de 0,5 % de la même base. Les écarts restants (moins de 0,3 DT sur l'année) viennent des arrondis mensuels.
+
+**Répartition mensuelle : toujours inconnue.** Trois méthodes classiques de répartition ont été testées sur août, septembre et octobre 2026, en laissant libres les cumuls de fin juillet :
+- V1 : (impôt annuel projeté − impôt déjà retenu) / mois restants ;
+- V2 : impôt annuel projeté / 12 ;
+- V3 : impôt sur la moyenne annualisée × n/12 − impôt déjà retenu.
+
+Aucune ne reproduit les trois mois à la fois : V1 et V3 tombent juste en août et septembre mais s'écartent de 8 à 14 DT en octobre, et V2 s'écarte dès septembre. La méthode exacte du logiciel de paie reste donc **à confirmer**.
+
 **Ce qu'il faut pour conclure :**
 - les bulletins de janvier à juillet 2026, ou les cumuls de fin juillet (imposable, IRPP, CSS) ;
 - la confirmation de la méthode par le service paie.
@@ -161,7 +179,7 @@ Valeurs utilisées dans les calculs ci-dessous :
 ## 5. Points à confirmer par l'entreprise
 
 1. **Convention collective et grille :** catégorie M3, échelons 0/1 et 0/2, taux horaire par échelon.
-2. **IRPP « Formule Annuelle » et CSS :** méthode exacte, à vérifier avec les cumuls de janvier à juillet 2026.
+2. **IRPP « Formule Annuelle » et CSS :** la formule annuelle est confirmée (déclarations 2024 et 2025). Reste la répartition mensuelle, à vérifier avec les cumuls de janvier à juillet 2026.
 3. **Prorata de l'indemnité de transport et de la prime de présence :** 20/21 en août 2026.
 4. **Mode de calcul de la PRIME PROD/QUALITE.**
 5. **Heures fériées :** s'agit-il d'un supplément pour un férié travaillé ? Comment sont traités les fériés chômés ?
