@@ -31,6 +31,8 @@ data class Echelon(
     val number: Int,
     /** Ancienneté minimale (années) dans l'échelon précédent pour accéder à celui-ci (avancement). */
     val minYearsInPrevious: Int? = null,
+    /** Libellé imprimé (ex. « 0/1 ») ; à défaut, le numéro. */
+    val label: String? = null,
 )
 
 /** Valeur d'un échelon dans une version de grille : coefficient et/ou salaire de base. */
@@ -40,6 +42,8 @@ data class EchelonValue(
     @Contextual val coefficient: BigDecimal? = null,
     /** Salaire de base mensuel explicite. S'il est absent : coefficient × valeur du point. */
     @Contextual val baseSalary: BigDecimal? = null,
+    /** Taux horaire explicite (salariés payés à l'heure). Prioritaire pour le calcul des heures. */
+    @Contextual val hourlyRate: BigDecimal? = null,
 )
 
 @Serializable
@@ -57,6 +61,8 @@ data class GridVersion(
     val source: String,
     val status: GridStatus = GridStatus.BROUILLON,
 ) {
+    fun hourlyRateOf(echelonId: String): BigDecimal? = values.firstOrNull { it.echelonId == echelonId }?.hourlyRate
+
     fun salaryOf(echelonId: String): BigDecimal? {
         val v = values.firstOrNull { it.echelonId == echelonId } ?: return null
         return v.baseSalary?.r3() ?: if (v.coefficient != null && pointValue != null) (v.coefficient * pointValue).r3() else null
@@ -126,7 +132,7 @@ data class SalaryGrid(
         for (v in versions) {
             val eIds = echelons.map { it.id }.toSet()
             v.values.filter { it.echelonId !in eIds }.forEach { add("Version ${v.label} : échelon inconnu") }
-            v.values.filter { it.baseSalary == null && (it.coefficient == null || v.pointValue == null) }
+            v.values.filter { it.baseSalary == null && it.hourlyRate == null && (it.coefficient == null || v.pointValue == null) }
                 .forEach { add("Version ${v.label} : salaire non calculable pour ${echelonLabel(it.echelonId)}") }
         }
     }

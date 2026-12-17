@@ -12,6 +12,11 @@ enum class ContractType(val label: String) { CDI("CDI"), CDD("CDD"), SIVP("SIVP"
 enum class WorkRegime(val weeklyHours: Int, val label: String) { H48(48, "Régime 48 heures"), H40(40, "Régime 40 heures") }
 
 @Serializable
+enum class MaritalStatus(val label: String) {
+    NON_RENSEIGNE(""), CELIBATAIRE("Célibataire"), MARIE("Marié"), DIVORCE("Divorcé"), VEUF("Veuf");
+}
+
+@Serializable
 data class Department(val id: String, val code: String, val label: String)
 
 @Serializable
@@ -54,8 +59,32 @@ data class Employee(
     val active: Boolean = true,
     @Contextual val exitDate: LocalDate? = null,
     val exitReason: String = "",
+    // --- Champs du bulletin « industriel » (tous optionnels : les données existantes restent valides)
+    /** Qualification imprimée sur le bulletin (ex. MAINTENANCIER). */
+    val qualificationLabel: String = "",
+    /** Statut imprimé (ex. Titulaire, Contractuel). */
+    val statusLabel: String = "",
+    val maritalStatus: MaritalStatus = MaritalStatus.NON_RENSEIGNE,
+    /** Enfants poursuivant des études supérieures (déduction spécifique, à paramétrer). */
+    val studentChildren: Int = 0,
+    /** Enfants infirmes (déduction spécifique, à paramétrer). */
+    val infirmChildren: Int = 0,
+    val service: String = "",
+    val group: String = "",
+    val paymentMode: String = "Virement",
+    /** Taux horaire contractuel : prioritaire sur la grille s'il est renseigné. */
+    @Contextual val hourlyRate: java.math.BigDecimal? = null,
+    /** Notation agent (colonne « Not.Ag » du bulletin). */
+    val rating: String = "",
 ) {
     val fullName get() = "$lastName $firstName"
+
+    /** Ligne de situation familiale au format du bulletin : « Marié 3 Enf. 0 Etu. 0 Infir Total 3 Chef.Fam. ». */
+    fun familyLine(): String = buildString {
+        if (maritalStatus != MaritalStatus.NON_RENSEIGNE) append(maritalStatus.label).append(' ')
+        append("$dependentChildren Enf. $studentChildren Etu. $infirmChildren Infir Total $dependentChildren")
+        if (headOfFamily) append(" Chef.Fam.")
+    }
 
     fun seniorityYears(at: LocalDate): Int = if (at.isBefore(hireDate)) 0 else Period.between(hireDate, at).years
     fun seniority(at: LocalDate): Period = if (at.isBefore(hireDate)) Period.ZERO else Period.between(hireDate, at)

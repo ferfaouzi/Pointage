@@ -247,7 +247,7 @@ object DocumentGenerator {
         val d = month.atEndOfMonth()
         val l = slips.filter { it.status != PayslipStatus.SIMULATION }
         fun s(sel: (Payslip) -> BigDecimal) = l.map(sel).sumMoney()
-        val gross = s { it.gross }; val employer = s { it.employerCharges }; val cnssSal = s { it.cnssEmployee }
+        val gross = s { it.gross + it.extraGains }; val employer = s { it.employerCharges }; val cnssSal = s { it.cnssEmployee }
         val cnssPat = l.flatMap { p -> p.lines.filter { it.code == "CNSS_PAT" || it.code == "AT" } }.map { it.amount }.sumMoney()
         val otherPat = (employer - cnssPat)
         val tax = s { it.irpp } + s { it.css }

@@ -54,11 +54,15 @@ fun PayrollScreen(state: AppState) {
     var items by remember { mutableStateOf<Employee?>(null) }
     var confirmClose by remember { mutableStateOf(false) }
     var resim by remember { mutableStateOf<List<PayslipComparison>?>(null) }
+    var vars by remember { mutableStateOf<Employee?>(null) }
+    val profile = remember(state.tick) { state.hr.payrollProfile() }
     Column(Modifier.fillMaxSize()) {
         MonthSelector(month) { state.month = it }
         LazyColumn(Modifier.weight(1f)) {
             item {
                 Section("Période ${monthLabel(month)}", actions = { Badge(if (closed) "Clôturée" else "Ouverte", if (closed) Navy else Ok) }) {
+                    Hint(profile?.let { "Moteur : profil de rubriques « ${it.label} » (${it.ref}). « Variables » : heures, primes du mois, prorata." }
+                        ?: "Moteur : standard (grille + règles). Profil de rubriques : Paramètres › Paie.")
                     KeyValue("Salariés à payer", emps.size.toString())
                     KeyValue("Bulletins simulés / validés", "${slips.count { it.status == PayslipStatus.SIMULATION }} / ${slips.count { it.status != PayslipStatus.SIMULATION }}")
                     KeyValue("Masse brute", Money.format(slips.fold(Money.ZERO) { a, p -> a + p.gross }) + " DT")
@@ -92,6 +96,7 @@ fun PayrollScreen(state: AppState) {
                         p?.warnings?.count { it.blocking }?.takeIf { it > 0 }?.let { Text("$it anomalie(s) bloquante(s)", color = Danger, fontSize = 12.sp) }
                     }
                     if (p != null) Badge(p.status.label, when (p.status) { PayslipStatus.SIMULATION -> Warn; PayslipStatus.VALIDE -> Ok; PayslipStatus.CLOTURE -> Navy })
+                    if (!closed && profile != null) SmallButton("Variables") { vars = e }
                     if (!closed) SmallButton("Éléments") { items = e }
                 }
                 HorizontalDivider()
@@ -101,6 +106,7 @@ fun PayrollScreen(state: AppState) {
     if (confirmClose) ConfirmDialog("Clôturer ${monthLabel(month)} ?", "Tous les bulletins doivent être validés. Après clôture, aucun bulletin, pointage ou élément de paie de ce mois ne pourra être modifié. Les empreintes seront scellées.",
         { state.act("Période clôturée et verrouillée") { state.hr.closePeriod(state.me, month) } }, { confirmClose = false }, "Clôturer")
     items?.let { e -> ItemsDialog(state, e) { items = null } }
+    vars?.let { e -> VariablesDialog(state, e) { vars = null } }
     resim?.let { list ->
         FormDialog("Recalcul de contrôle — ${monthLabel(month)}", { resim = null }, { resim = null }, "Fermer") {
             Hint("Simulation avec les règles actuelles. Les bulletins clôturés ne sont pas modifiés.")
@@ -148,6 +154,11 @@ fun PayslipDetailScreen(state: AppState, id: String) {
                 Text(p.positionLabel, fontSize = 13.sp); Text(p.regimeLabel + " · ancienneté ${p.seniorityYears} an(s)", fontSize = 13.sp, color = Color.Gray)
                 Row {
                     SmallButton("PDF") { state.act { state.app.vault.open("bulletin_${p.matricule}_${p.month}.pdf", state.hr.payslipPdf(state.me, p), "application/pdf") } }
+                    val other = if ((state.hr.payrollProfile()?.bulletinModel ?: tn.smartrh.core.payroll.profile.BulletinModel.STANDARD) == tn.smartrh.core.payroll.profile.BulletinModel.STANDARD)
+                        tn.smartrh.core.payroll.profile.BulletinModel.INDUSTRIEL else tn.smartrh.core.payroll.profile.BulletinModel.STANDARD
+                    if (e != null) SmallButton(if (other == tn.smartrh.core.payroll.profile.BulletinModel.INDUSTRIEL) "PDF industriel" else "PDF standard") {
+                        state.act { state.app.vault.open("bulletin_${p.matricule}_${p.month}_${other.name.lowercase()}.pdf", state.hr.payslipPdf(state.me, p, other), "application/pdf") }
+                    }
                     SmallButton("Partager") { state.act { state.app.vault.share("bulletin_${p.matricule}_${p.month}.pdf", state.hr.payslipPdf(state.me, p), "application/pdf") } }
                     if (prev != null) SmallButton("Comparer M-1") { state.go(Route.Compare(prev.id, p.id)) }
                 }
@@ -290,9 +301,13 @@ fun FinanceScreen(state: AppState) {
     }
     if (newLoan) {
         var e by remember { mutableStateOf(emps.firstOrNull()) }; var amt by remember { mutableStateOf("") }; var n by remember { mutableStateOf("10") }
+        var lbl by remember { mutableStateOf("Prêt au personnel") }; var code by remember { mutableStateOf("") }; var first by remember { mutableStateOf(state.month.plusMonths(1).toString()) }
         FormDialog("Prêt au personnel", { newLoan = false }, {
             val a = parseAmount(amt); val k = n.toIntOrNull()
-            if (e == null || a == null || k == null) state.message = "Compléter" else if (state.act("Prêt enregistré") { state.hr.saveLoan(state.me, Loan(employeeId = e!!.id, grantDate = LocalDate.now(), principal = a, firstMonth = state.month.plusMonths(1), installmentsCount = k)) }) newLoan = false
-        }) { Dropdown("Employé", emps, e, { it.fullName }, { e = it }); Field("Montant (DT)", amt, { amt = it }, number = true); Field("Nombre de mensualités", n, { n = it }, number = true); Hint("Première retenue : ${monthLabel(state.month.plusMonths(1))}") }
+            if (e == null || a == null || k == null) state.message = "Compléter" else if (state.act("Prêt enregistré") { state.hr.saveLoan(state.me, Loan(employeeId = e!!.id, label = lbl.trim().ifBlank { "Prêt au personnel" }, grantDate = LocalDate.now(), principal = a,
+                firstMonth = runCatching { java.time.YearMonth.parse(first.trim()) }.getOrDefault(state.month.plusMonths(1)), installmentsCount = k, printCode = code.trim())) }) newLoan = false
+        }) { Dropdown("Employé", emps, e, { it.fullName }, { e = it }); Field("Libellé sur le bulletin (ex. Ret Tunisie Télecom)", lbl, { lbl = it })
+            Field("Code imprimé (ex. 02)", code, { code = it }); Field("Montant (DT)", amt, { amt = it }, number = true); Field("Nombre de mensualités", n, { n = it }, number = true)
+            Field("Première retenue (AAAA-MM)", first, { first = it }) }
     }
 }

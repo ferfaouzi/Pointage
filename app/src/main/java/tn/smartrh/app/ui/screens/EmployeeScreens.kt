@@ -95,6 +95,16 @@ fun EmployeeForm(state: AppState, existing: Employee?, onClose: () -> Unit) {
     var address by remember { mutableStateOf(e0.address) }
     var active by remember { mutableStateOf(e0.active) }
     var exit by remember { mutableStateOf(e0.exitDate?.toString() ?: "") }
+    var qualif by remember { mutableStateOf(e0.qualificationLabel) }
+    var statut by remember { mutableStateOf(e0.statusLabel) }
+    var marital by remember { mutableStateOf(e0.maritalStatus) }
+    var students by remember { mutableStateOf(e0.studentChildren.toString()) }
+    var infirm by remember { mutableStateOf(e0.infirmChildren.toString()) }
+    var service by remember { mutableStateOf(e0.service) }
+    var group by remember { mutableStateOf(e0.group) }
+    var payMode by remember { mutableStateOf(e0.paymentMode) }
+    var hourly by remember { mutableStateOf(e0.hourlyRate?.toPlainString() ?: "") }
+    var rating by remember { mutableStateOf(e0.rating) }
     val teams = state.hr.teams(); val depts = state.hr.departments()
     FormDialog(if (existing == null) "Nouvel employé" else "Modifier ${e0.fullName}", onClose, {
         val hd = parseDate(hire)
@@ -103,7 +113,10 @@ fun EmployeeForm(state: AppState, existing: Employee?, onClose: () -> Unit) {
                 state.hr.saveEmployee(state.me, e0.copy(matricule = mat.trim(), lastName = nom.trim().uppercase(), firstName = prenom.trim(), cin = cin.trim(),
                     birthDate = parseDate(birth), hireDate = hd, contractType = contract, contractEnd = parseDate(end), trialEnd = parseDate(trial), regime = regime,
                     teamId = team, departmentId = dept, headOfFamily = head, dependentChildren = kids.toIntOrNull() ?: 0, cnssNumber = cnss.trim(), rib = rib.trim(),
-                    phone = phone.trim(), address = address.trim(), active = active, exitDate = parseDate(exit)))
+                    phone = phone.trim(), address = address.trim(), active = active, exitDate = parseDate(exit),
+                    qualificationLabel = qualif.trim(), statusLabel = statut.trim(), maritalStatus = marital, studentChildren = students.toIntOrNull() ?: 0,
+                    infirmChildren = infirm.toIntOrNull() ?: 0, service = service.trim(), group = group.trim(), paymentMode = payMode.trim(),
+                    hourlyRate = parseAmount(hourly), rating = rating.trim()))
             }) onClose()
     }) {
         Field("Matricule", mat, { mat = it }); Field("Nom", nom, { nom = it }); Field("Prénom", prenom, { prenom = it })
@@ -115,7 +128,13 @@ fun EmployeeForm(state: AppState, existing: Employee?, onClose: () -> Unit) {
         Dropdown("Équipe", listOf<String?>(null) + teams.map { it.id }, team, { id -> teams.firstOrNull { it.id == id }?.label ?: "Aucune" }, { team = it })
         Dropdown("Département", listOf<String?>(null) + depts.map { it.id }, dept, { id -> depts.firstOrNull { it.id == id }?.label ?: "Aucun" }, { dept = it })
         Row(verticalAlignment = Alignment.CenterVertically) { Text("Chef de famille", Modifier.weight(1f)); Switch(head, { head = it }) }
+        Dropdown("Situation familiale", tn.smartrh.core.employee.MaritalStatus.entries, marital, { it.label.ifBlank { "Non renseignée" } }, { marital = it })
         Field("Enfants à charge", kids, { kids = it }, number = true)
+        Field("dont enfants étudiants", students, { students = it }, number = true); Field("dont enfants infirmes", infirm, { infirm = it }, number = true)
+        Text("Bulletin de paie", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+        Field("Qualification imprimée (ex. MAINTENANCIER)", qualif, { qualif = it }); Field("Statut (ex. Titulaire)", statut, { statut = it })
+        Field("Service", service, { service = it }); Field("Groupe", group, { group = it }); Field("Mode de paiement", payMode, { payMode = it })
+        Field("Taux horaire contractuel (vide = grille)", hourly, { hourly = it }, number = true); Field("Notation agent (Not.Ag)", rating, { rating = it })
         Field("N° CNSS", cnss, { cnss = it }); Field("RIB", rib, { rib = it }); Field("Téléphone", phone, { phone = it }); Field("Adresse", address, { address = it })
         Row(verticalAlignment = Alignment.CenterVertically) { Text("Actif", Modifier.weight(1f)); Switch(active, { active = it }) }
         if (!active) Field("Date de sortie", exit, { exit = it })
@@ -260,7 +279,7 @@ fun CareerDialog(state: AppState, e: Employee, onClose: () -> Unit) {
         Dropdown("Catégorie", g.categories, cat, { it.label }, { cat = it; title = null; qual = null; ech = null })
         Dropdown("Titre / fonction", g.titles.filter { it.categoryId == cat?.id }, title, { it.label }, { title = it })
         Dropdown("Qualification", g.qualifications.filter { it.categoryId == cat?.id }.sortedBy { it.order }, qual, { "${it.code} — ${it.label}" }, { qual = it; ech = null })
-        Dropdown("Échelon", g.echelons.filter { it.qualificationId == qual?.id }.sortedBy { it.number }, ech, { "Échelon ${it.number}" }, { ech = it })
+        Dropdown("Échelon", g.echelons.filter { it.qualificationId == qual?.id }.sortedBy { it.number }, ech, { "Échelon ${it.label ?: it.number}" }, { ech = it })
         Field("Complément individuel mensuel (DT)", supp, { supp = it }, number = true)
         Field("Référence de la décision", ref, { ref = it })
     }

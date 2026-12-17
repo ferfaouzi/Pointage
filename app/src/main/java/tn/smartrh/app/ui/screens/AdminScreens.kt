@@ -235,7 +235,7 @@ fun SettingsScreen(state: AppState, activity: MainActivity) {
     var restoreBytes by remember { mutableStateOf<ByteArray?>(null) }
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) restoreBytes = ctx.contentResolver.openInputStream(u)?.use { it.readBytes() } }
     Column(Modifier.fillMaxSize()) {
-        Tabs(listOf("Entreprise", "Horaires", "Équipes", "Fériés", "Sauvegarde", "Synchronisation", "Sécurité"), tab) { tab = it }
+        Tabs(listOf("Entreprise", "Horaires", "Équipes", "Fériés", "Sauvegarde", "Synchronisation", "Sécurité", "Paie"), tab) { tab = it }
         LazyColumn(Modifier.weight(1f)) {
             when (tab) {
                 0 -> item {
@@ -371,6 +371,7 @@ fun SettingsScreen(state: AppState, activity: MainActivity) {
                         KeyValue("Identifiant de l'appareil", dev.deviceId)
                     }
                 }
+                7 -> item { PayrollProfileTab(state) }
                 else -> item {
                     val dev = state.app.device()
                     Section("Déverrouillage biométrique") {

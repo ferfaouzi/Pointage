@@ -31,6 +31,8 @@ sealed class Route(val title: String) {
     data object Audit : Route("Journal d'audit")
     data object Settings : Route("Paramètres")
     data object Users : Route("Utilisateurs et droits")
+    data object Conformity : Route("Conformité des bulletins")
+    data class ConformityResult(val refId: String) : Route("Original vs généré")
 }
 
 class AppState(val app: SmartRhApp) {

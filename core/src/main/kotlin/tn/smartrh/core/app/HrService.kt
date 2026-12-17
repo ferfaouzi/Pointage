@@ -212,7 +212,7 @@ class HrService(val store: DocStore, val deviceId: String, val clock: () -> Loca
         val g = grid()
         val v = g.versions.firstOrNull { it.id == versionId } ?: throw BusinessException("Version introuvable")
         if (v.source.isBlank()) throw BusinessException("Source (convention / avenant / décision) obligatoire")
-        val missing = g.echelons.filter { v.salaryOf(it.id) == null }
+        val missing = g.echelons.filter { v.salaryOf(it.id) == null && v.hourlyRateOf(it.id) == null }
         if (missing.isNotEmpty()) throw BusinessException("Salaire manquant pour : ${missing.joinToString { g.echelonLabel(it.id) }}")
         store.put(Cols.GRID, g.copy(versions = g.versions.map { if (it.id == versionId) it.copy(status = tn.smartrh.core.grid.GridStatus.VALIDEE) else it }), admin.id, deviceId)
         log(admin, "GRILLE_VALIDATION", "GridVersion", versionId, v.label)
@@ -409,14 +409,144 @@ class HrService(val store: DocStore, val deviceId: String, val clock: () -> Loca
     }
 
     fun buildInput(e: Employee, month: YearMonth, allowDraftGrid: Boolean): PayrollInput {
+        val g = grid()
         val pos = positionAt(e, month.atEndOfMonth(), allowDraftGrid)
-        val label = pos?.let { grid().echelonLabel(it.assignment.echelonId) + (grid().titles.firstOrNull { t -> t.id == it.assignment.titleId }?.let { t -> " — ${t.label}" } ?: "") } ?: "Position non définie"
+        val label = pos?.let { g.echelonLabel(it.assignment.echelonId) + (g.titles.firstOrNull { t -> t.id == it.assignment.titleId }?.let { t -> " — ${t.label}" } ?: "") } ?: "Position non définie"
         val time = monthTime(e, month)
+        val gridHourly = pos?.let { g.versionAt(month.atEndOfMonth(), e.regime, allowDraftGrid)?.hourlyRateOf(it.assignment.echelonId) }
+        val vars = variables(e.id, month)
+        val installments = FinanceService.installmentsFor(e.id, month, loans())
+        val loanBalance = loans().filter { it.employeeId == e.id && it.status == tn.smartrh.core.finance.FinanceStatus.ACCORDEE }
+            .fold(BigDecimal.ZERO) { a, l -> a + l.schedule.filter { !it.paid && it.month > month }.fold(BigDecimal.ZERO) { s, i -> s + i.amount } }
+        val c = settings().company
+        val ech = pos?.let { g.echelon(it.assignment.echelonId) }
+        val header = tn.smartrh.core.payroll.PayslipHeader(
+            companyName = c.name, companyAddress = c.address, companyCity = c.city, employerCnss = c.cnssEmployerNumber,
+            statusLabel = e.statusLabel, familyLine = e.familyLine(), cnssNumber = e.cnssNumber, cin = e.cin,
+            qualification = e.qualificationLabel.ifBlank { pos?.let { g.titles.firstOrNull { t -> t.id == it.assignment.titleId }?.label }.orEmpty() },
+            category = pos?.let { g.categoryOfEchelon(it.assignment.echelonId)?.code }.orEmpty(),
+            echelon = ech?.let { it.label ?: it.number.toString() }.orEmpty(), rating = e.rating,
+            leaveBalance = vars?.leaveBalanceOverride ?: runCatching { leaveBalance(e, month.year, month.atEndOfMonth()).remaining }.getOrNull(),
+            loanBalance = loanBalance, service = e.service, group = e.group, paymentMode = e.paymentMode, rib = e.rib,
+        )
         return PayrollInput(
             employee = e, month = month, baseSalary = pos?.baseSalary, positionLabel = label, hours = time.summary,
             items = monthlyItems(e.id, month), unpaidAbsenceDays = leaveService().unpaidDaysInMonth(e.id, month, leaves()),
-            advances = FinanceService.advancesFor(e.id, month, advances()), installments = FinanceService.installmentsFor(e.id, month, loans()),
+            advances = FinanceService.advancesFor(e.id, month, advances()), installments = installments,
+            profile = settings().payrollProfile, variables = vars, priorCumuls = priorCumuls(e.id, month), header = header,
+            hourlyRate = e.hourlyRate ?: gridHourly, paidLeaveDays = paidLeaveDays(e.id, month), paidHolidayDays = paidHolidayDays(month),
         )
+    }
+
+    // ------------------------------------------------------------------ Profil de paie (rubriques de l'entreprise)
+    fun payrollProfile() = settings().payrollProfile
+
+    /** Active (ou remplace) le profil de rubriques. Chaque modification crée une version ; les bulletins gardent la version utilisée. */
+    fun savePayrollProfile(user: AppUser, p: tn.smartrh.core.payroll.profile.PayrollProfile, comment: String) {
+        AccessControl.require(user, Permission.MODIFIER_REGLES)
+        p.validateStructure()
+        val s = settings()
+        val today = clock().toLocalDate()
+        val next = s.payrollProfile?.revise(p, user.displayName, today, comment)
+            ?: p.copy(version = 1, history = listOf(tn.smartrh.core.payroll.profile.ProfileChange(today, user.displayName, 1, comment.ifBlank { "Création" })))
+        store.put(Cols.SETTINGS, s.copy(payrollProfile = next), user.id, deviceId)
+        log(user, "PROFIL_PAIE_MAJ", "PayrollProfile", next.ref, comment)
+    }
+
+    fun disablePayrollProfile(user: AppUser) {
+        AccessControl.require(user, Permission.MODIFIER_REGLES)
+        val s = settings()
+        store.put(Cols.SETTINGS, s.copy(payrollProfile = null), user.id, deviceId)
+        log(user, "PROFIL_PAIE_DESACTIVE", "PayrollProfile", s.payrollProfile?.ref ?: "-", "Retour au moteur standard")
+    }
+
+    fun variables(employeeId: String, month: YearMonth) = store.get(Cols.VARIABLES, "$employeeId|$month")
+    fun saveVariables(user: AppUser, v: tn.smartrh.core.payroll.profile.MonthlyVariables) {
+        AccessControl.require(user, Permission.SIMULER_PAIE)
+        val m = YearMonth.parse(v.month)
+        if (payroll.isClosed(m)) throw PeriodLockedException("Période clôturée")
+        if ((v.irppOverride != null || v.cssOverride != null) && v.overrideReason.isBlank()) throw BusinessException("Justification obligatoire pour reprendre l'IRPP ou la CSS.")
+        val fixed = v.copy(id = "${v.employeeId}|${v.month}")
+        save(user, Cols.VARIABLES, fixed)
+        log(user, "VARIABLES_PAIE", "Variables", fixed.id, (fixed.quantities.map { "${it.key}=${it.value}h" } + fixed.amounts.map { "${it.key}=${it.value}" }).joinToString())
+    }
+
+    fun cumulReprises() = store.list(Cols.CUMUL_REPRISES)
+    fun saveCumulReprise(user: AppUser, r: tn.smartrh.core.payroll.profile.CumulReprise) {
+        AccessControl.require(user, Permission.SIMULER_PAIE)
+        if (r.source.isBlank()) throw BusinessException("Indiquer la source des cumuls repris (ancien logiciel, bulletins…).")
+        val fixed = r.copy(id = "${r.employeeId}|${r.year}")
+        save(user, Cols.CUMUL_REPRISES, fixed); log(user, "REPRISE_CUMULS", "CumulReprise", fixed.id, "jusqu'au mois ${r.throughMonth} : ${r.source}")
+    }
+
+    /** Cumuls de l'année avant le mois : reprise de début d'année + bulletins enregistrés (validés de préférence). */
+    fun priorCumuls(employeeId: String, month: YearMonth): tn.smartrh.core.payroll.YearCumuls {
+        val rep = store.get(Cols.CUMUL_REPRISES, "$employeeId|${month.year}")?.takeIf { it.throughMonth < month.monthValue }
+        var c = rep?.cumuls ?: tn.smartrh.core.payroll.YearCumuls()
+        val from = (rep?.throughMonth ?: 0) + 1
+        store.list(Cols.PAYSLIPS).filter { it.employeeId == employeeId && it.month.year == month.year && it.month.monthValue in from until month.monthValue }
+            .groupBy { it.month }.values.forEach { list ->
+                val p = list.firstOrNull { it.status != PayslipStatus.SIMULATION } ?: list.maxBy { it.computedAt }
+                c += tn.smartrh.core.payroll.YearCumuls(1, p.gross, p.taxableMonthly, p.cnssEmployee, p.irpp, p.css, p.net)
+            }
+        return c
+    }
+
+    fun paidLeaveDays(employeeId: String, month: YearMonth): BigDecimal {
+        val ls = leaveService()
+        return leaves().filter { it.employeeId == employeeId && it.active && it.status == tn.smartrh.core.leave.LeaveStatus.APPROUVEE && it.paid && !it.type.inHours && it.type.deductsAnnualBalance }
+            .mapNotNull { r ->
+                val from = maxOf(r.from, month.atDay(1)); val to = minOf(r.to, month.atEndOfMonth())
+                if (from.isAfter(to)) null else ls.countDays(r.copy(from = from, to = to))
+            }.fold(BigDecimal.ZERO) { a, b -> a + b }
+    }
+
+    fun paidHolidayDays(month: YearMonth): Int = (1..month.lengthOfMonth()).map { month.atDay(it) }.count { holidays().isHoliday(it) && !isRestDay(it) }
+
+    // ------------------------------------------------------------------ Conformité (bulletins originaux)
+    fun references() = store.list(Cols.REFERENCES).sortedBy { it.month }
+    fun saveReference(user: AppUser, r: tn.smartrh.core.payroll.conformity.ReferencePayslip) {
+        AccessControl.require(user, Permission.SIMULER_PAIE)
+        if (r.lines.isEmpty()) throw BusinessException("Saisir au moins une rubrique du bulletin original.")
+        save(user, Cols.REFERENCES, r); log(user, "REFERENCE_MAJ", "Reference", r.id, r.label)
+    }
+    fun deleteReference(user: AppUser, id: String) {
+        AccessControl.require(user, Permission.SIMULER_PAIE)
+        store.remove(Cols.REFERENCES, id, user.id, deviceId); log(user, "REFERENCE_SUPPRESSION", "Reference", id)
+    }
+
+    /** Fiche originale vs fiche générée : le bulletin est recalculé en simulation (rien n'est enregistré). */
+    fun conformity(user: AppUser, refId: String): tn.smartrh.core.payroll.conformity.ConformityReport {
+        AccessControl.require(user, Permission.SIMULER_PAIE)
+        val r = store.get(Cols.REFERENCES, refId) ?: throw BusinessException("Bulletin de référence introuvable")
+        val e = r.employeeId?.let { employee(it) } ?: throw BusinessException("Associer le bulletin de référence à un salarié.")
+        val gen = simulate(user, e, r.month)
+        return tn.smartrh.core.payroll.conformity.ConformityChecker.compare(r, gen, "${r.label} — original vs généré")
+    }
+
+    fun conformityPdf(user: AppUser, refIds: List<String>): ByteArray {
+        val reps = refIds.map { conformity(user, it) }
+        log(user, "EXPORT_CONFORMITE", "Reference", refIds.joinToString())
+        return tn.smartrh.core.payroll.conformity.ConformityChecker.pdf(reps, "Profil : ${payrollProfile()?.ref ?: "moteur standard"}.")
+    }
+
+    fun conformityXlsx(user: AppUser, refIds: List<String>): ByteArray {
+        val reps = refIds.map { conformity(user, it) }
+        log(user, "EXPORT_CONFORMITE", "Reference", refIds.joinToString())
+        return tn.smartrh.core.payroll.conformity.ConformityChecker.xlsx(reps)
+    }
+
+    /** Ajoute la classification proposée (familles et 13 titres) sans salaire ni coefficient : à compléter selon la convention. */
+    fun addDefaultClassification(user: AppUser) {
+        AccessControl.require(user, Permission.GERER_GRILLE)
+        var g = grid()
+        for (fam in tn.smartrh.core.payroll.profile.DefaultClassification.families) {
+            val cat = g.categories.firstOrNull { it.code == fam.code } ?: tn.smartrh.core.grid.Category(Ids.new(), fam.code, fam.label, g.categories.size + 1)
+                .also { g = g.copy(categories = g.categories + it) }
+            fam.titles.filter { t -> g.titles.none { it.label.equals(t, true) } }
+                .forEach { t -> g = g.copy(titles = g.titles + tn.smartrh.core.grid.JobTitle(Ids.new(), cat.id, t)) }
+        }
+        store.put(Cols.GRID, g, user.id, deviceId); log(user, "CLASSIFICATION_AJOUT", "Grid", "grid", "Classification proposée (13 titres)")
     }
 
     fun payableEmployees(month: YearMonth) = employees().filter { e ->
@@ -468,7 +598,21 @@ class HrService(val store: DocStore, val deviceId: String, val clock: () -> Loca
         AccessControl.require(user, Permission.VOIR_SALAIRES)
         val e = employee(p.employeeId) ?: throw BusinessException("Employé introuvable")
         log(user, "EXPORT_BULLETIN", "Payslip", p.id)
-        return DocumentGenerator.payslipPdf(p, e, settings().company)
+        val model = settings().payrollProfile?.bulletinModel ?: tn.smartrh.core.payroll.profile.BulletinModel.STANDARD
+        return payslipPdf(p, e, model)
+    }
+
+    /** Bulletin au modèle choisi (plusieurs modèles disponibles). */
+    fun payslipPdf(user: AppUser, p: Payslip, model: tn.smartrh.core.payroll.profile.BulletinModel): ByteArray {
+        AccessControl.require(user, Permission.VOIR_SALAIRES)
+        val e = employee(p.employeeId) ?: throw BusinessException("Employé introuvable")
+        log(user, "EXPORT_BULLETIN", "Payslip", p.id, model.name)
+        return payslipPdf(p, e, model)
+    }
+
+    private fun payslipPdf(p: Payslip, e: Employee, model: tn.smartrh.core.payroll.profile.BulletinModel): ByteArray = when (model) {
+        tn.smartrh.core.payroll.profile.BulletinModel.STANDARD -> DocumentGenerator.payslipPdf(p, e, settings().company)
+        tn.smartrh.core.payroll.profile.BulletinModel.INDUSTRIEL -> tn.smartrh.core.docs.IndustrialPayslip.pdf(p, e, settings().company)
     }
 
     fun attestationTravail(user: AppUser, e: Employee): ByteArray {

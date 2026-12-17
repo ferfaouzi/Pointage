@@ -34,6 +34,18 @@ data class PayrollInput(
     val installments: List<Pair<Loan, LoanInstallment>> = emptyList(),
     /** Ancienneté en années révolues à la fin du mois. */
     val seniorityYears: Int = employee.seniorityYears(month.atEndOfMonth()),
+    // --- Profil de rubriques de l'entreprise (null = moteur standard)
+    val profile: tn.smartrh.core.payroll.profile.PayrollProfile? = null,
+    val variables: tn.smartrh.core.payroll.profile.MonthlyVariables? = null,
+    /** Cumuls de l'année avant ce mois (bulletins précédents + reprise). */
+    val priorCumuls: YearCumuls = YearCumuls(),
+    val header: PayslipHeader? = null,
+    /** Taux horaire explicite (salarié ou grille). */
+    val hourlyRate: BigDecimal? = null,
+    /** Jours de congé payé pris dans le mois. */
+    val paidLeaveDays: BigDecimal = BigDecimal.ZERO,
+    /** Jours fériés chômés payés du mois (tombant un jour ouvrable). */
+    val paidHolidayDays: Int = 0,
 )
 
 /**
@@ -57,6 +69,7 @@ class PayrollEngine(private val rules: RuleLibrary) {
     }
 
     fun compute(input: PayrollInput, mode: ResolveMode = ResolveMode.SIMULATION, pinned: Map<String, String> = emptyMap(), computedBy: String = ""): Payslip {
+        if (input.profile != null) return tn.smartrh.core.payroll.profile.ProfileEngine(rules).compute(input, mode, pinned, computedBy)
         val ctx = Ctx(input.month, mode, pinned, rules)
         val e = input.employee
         val lines = mutableListOf<PayLine>()
@@ -238,6 +251,8 @@ class PayrollEngine(private val rules: RuleLibrary) {
             taxableMonthly = taxableMonthly, annualTaxable = annualTaxable, irpp = irpp, css = css, net = net, otherDeductions = other,
             netToPay = netToPay, employerCharges = employer, totalCost = (gross + employer).r3(), rulesUsed = ctx.used.toMap(),
             warnings = w.distinct(), hours = input.hours, seniorityYears = input.seniorityYears, computedBy = computedBy,
+            header = input.header,
+            cumuls = input.priorCumuls + YearCumuls(1, gross, taxableMonthly, cnss, irpp, css, net),
         )
     }
 

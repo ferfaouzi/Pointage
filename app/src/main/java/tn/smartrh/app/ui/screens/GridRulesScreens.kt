@@ -64,7 +64,12 @@ private fun GridStructure(state: AppState) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Hint("  Catégorie → Titre → Qualification → Échelon → Coefficient → Salaire de base. Aucune grille n'est pré-remplie : saisissez celle de votre convention collective.")
-            SmallButton("Ajouter une catégorie") { open("cat", null) }
+            Row {
+                SmallButton("Ajouter une catégorie") { open("cat", null) }
+                SmallButton("Ajouter la classification proposée") { state.act("13 titres ajoutés (sans salaire) : rattachez-les à vos catégories réelles") { state.hr.addDefaultClassification(state.me) } }
+            }
+            Hint("  Classification proposée : Opérateur, Opérateur spécialisé, Conducteur de machine, Contrôleur qualité, Maintenancier, Technicien, Chef d'équipe, " +
+                "Chef de ligne, Agent de maîtrise, Responsable, Ingénieur, Cadre, Cadre supérieur. Aucun salaire ni coefficient n'est créé.")
         }
         items(g.categories.sortedBy { it.order }) { cat ->
             Section("${cat.code} — ${cat.label}") {
@@ -74,7 +79,7 @@ private fun GridStructure(state: AppState) {
                 Text("Qualifications et échelons", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 g.qualifications.filter { it.categoryId == cat.id }.sortedBy { it.order }.forEach { q ->
                     Text("${q.code} — ${q.label} : " + g.echelons.filter { it.qualificationId == q.id }.sortedBy { it.number }
-                        .joinToString { "éch. ${it.number}" + (it.minYearsInPrevious?.let { y -> " (${y} ans)" } ?: "") }, fontSize = 13.sp)
+                        .joinToString { "éch. ${it.label ?: it.number}" + (it.minYearsInPrevious?.let { y -> " (${y} ans)" } ?: "") }, fontSize = 13.sp)
                     SmallButton("Ajouter un échelon à ${q.code}") { open("ech", q.id) }
                 }
                 SmallButton("Ajouter une qualification") { open("qual", cat.id) }
@@ -88,7 +93,7 @@ private fun GridStructure(state: AppState) {
                 "cat" -> gg.copy(categories = gg.categories + Category(Ids.new(), a.trim(), b.trim(), gg.categories.size + 1))
                 "title" -> gg.copy(titles = gg.titles + JobTitle(Ids.new(), ctxId!!, a.trim()))
                 "qual" -> gg.copy(qualifications = gg.qualifications + Qualification(Ids.new(), ctxId!!, a.trim(), b.trim(), gg.qualifications.size + 1))
-                else -> gg.copy(echelons = gg.echelons + Echelon(Ids.new(), ctxId!!, a.trim().toIntOrNull() ?: 1, b.trim().toIntOrNull()))
+                else -> gg.copy(echelons = gg.echelons + Echelon(Ids.new(), ctxId!!, a.trim().toIntOrNull() ?: 1, b.trim().toIntOrNull(), c.trim().ifBlank { null }))
             }
             if (state.act("Grille mise à jour") { state.hr.saveGrid(state.me, ng, "Ajout $kind") }) dialog = null
         }) {
@@ -96,7 +101,8 @@ private fun GridStructure(state: AppState) {
                 "cat" -> { Field("Code (ex. OUV)", a, { a = it }); Field("Libellé (ex. Ouvriers)", b, { b = it }) }
                 "title" -> Field("Titre / fonction", a, { a = it })
                 "qual" -> { Field("Code (ex. OS1)", a, { a = it }); Field("Libellé", b, { b = it }) }
-                else -> { Field("Numéro d'échelon", a, { a = it }, number = true); Field("Ancienneté minimale dans l'échelon précédent (années, facultatif)", b, { b = it }, number = true) }
+                else -> { Field("Numéro d'échelon", a, { a = it }, number = true); Field("Ancienneté minimale dans l'échelon précédent (années, facultatif)", b, { b = it }, number = true)
+                    Field("Libellé imprimé (ex. 0/1, facultatif)", c, { c = it }) }
             }
         }
     }
@@ -116,7 +122,8 @@ private fun GridVersions(state: AppState) {
                 KeyValue("Régime", v.regime.label); KeyValue("Valeur du point", v.pointValue?.toPlainString() ?: "—"); Hint("Source : ${v.source}")
                 g.echelons.sortedWith(compareBy({ g.qualificationOf(it.id)?.order }, { it.number })).forEach { e ->
                     val ev = v.values.firstOrNull { it.echelonId == e.id }
-                    KeyValue(g.echelonLabel(e.id), (ev?.coefficient?.let { "coef ${it.toPlainString()} → " } ?: "") + (v.salaryOf(e.id)?.let { Money.format(it) + " DT" } ?: "non défini"))
+                    KeyValue(g.echelonLabel(e.id), (ev?.coefficient?.let { "coef ${it.toPlainString()} → " } ?: "") + (v.salaryOf(e.id)?.let { Money.format(it) + " DT" }
+                        ?: ev?.hourlyRate?.let { Money.format(it) + " DT/h" } ?: "non défini"))
                 }
                 Row {
                     if (v.status != GridStatus.VALIDEE) SmallButton("Modifier") { editing = v }
@@ -133,11 +140,12 @@ private fun GridVersions(state: AppState) {
         var source by remember(v0) { mutableStateOf(v0.source) }
         val coefs = remember(v0) { mutableStateMapOf<String, String>().apply { g.echelons.forEach { e -> v0.values.firstOrNull { it.echelonId == e.id }?.coefficient?.let { put(e.id, it.toPlainString()) } } } }
         val bases = remember(v0) { mutableStateMapOf<String, String>().apply { g.echelons.forEach { e -> v0.values.firstOrNull { it.echelonId == e.id }?.baseSalary?.let { put(e.id, it.toPlainString()) } } } }
+        val hourlies = remember(v0) { mutableStateMapOf<String, String>().apply { g.echelons.forEach { e -> v0.values.firstOrNull { it.echelonId == e.id }?.hourlyRate?.let { put(e.id, it.toPlainString()) } } } }
         FormDialog("Version de grille", { editing = null }, {
             val d = parseDate(from)
             if (d == null) state.message = "Date invalide" else {
                 val nv = v0.copy(label = label, validFrom = d, pointValue = parseAmount(point), regime = regime, source = source,
-                    values = g.echelons.map { e -> EchelonValue(e.id, coefs[e.id]?.let { parseAmount(it) }, bases[e.id]?.let { parseAmount(it) }) })
+                    values = g.echelons.map { e -> EchelonValue(e.id, coefs[e.id]?.let { parseAmount(it) }, bases[e.id]?.let { parseAmount(it) }, hourlies[e.id]?.let { parseAmount(it) }) })
                 val gg = state.hr.grid()
                 if (state.act("Version enregistrée (brouillon)") { state.hr.saveGrid(state.me, gg.copy(versions = gg.versions.filter { it.id != nv.id } + nv), "Version ${nv.label}") }) editing = null
             }
@@ -152,6 +160,7 @@ private fun GridVersions(state: AppState) {
                     Field("Coefficient", coefs[e.id] ?: "", { coefs[e.id] = it }, Modifier.weight(1f).padding(end = 4.dp), number = true)
                     Field("ou salaire de base", bases[e.id] ?: "", { bases[e.id] = it }, Modifier.weight(1f), number = true)
                 }
+                Field("ou taux horaire (salariés payés à l'heure)", hourlies[e.id] ?: "", { hourlies[e.id] = it }, number = true)
             }
         }
     }

@@ -101,6 +101,7 @@ fun HomeScreen(state: AppState) {
         if (state.can(Permission.GERER_EMPLOYES) || state.can(Permission.VOIR_SALAIRES)) add(Triple("Employés", "Dossiers, carrière, documents", Route.Employees))
         add(Triple("Congés", "Demandes, validations, soldes", Route.Leaves))
         if (state.can(Permission.SIMULER_PAIE)) add(Triple("Paie", "Simulation, validation, clôture", Route.Payroll))
+        if (state.can(Permission.SIMULER_PAIE)) add(Triple("Conformité", "Bulletins originaux vs générés", Route.Conformity))
         if (state.can(Permission.GERER_GRILLE)) add(Triple("Grille salariale", "Catégories, échelons, augmentations", Route.Grid))
         if (state.can(Permission.MODIFIER_REGLES) || state.can(Permission.VALIDER_REGLES)) add(Triple("Règles légales", "CNSS, IRPP, CSS, SMIG, convention", Route.Rules))
         if (state.can(Permission.GERER_AVANCES_PRETS)) add(Triple("Avances et prêts", "Demandes et échéanciers", Route.Finance))

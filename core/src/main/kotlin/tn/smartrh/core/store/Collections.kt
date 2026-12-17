@@ -43,6 +43,8 @@ data class AppSettings(
     val leavePaidOverrides: Map<String, Boolean> = emptyMap(),
     val autoBackupDays: Int = 1,
     val documentCounter: Int = 0,
+    /** Profil de rubriques de l'entreprise : null = moteur standard. */
+    val payrollProfile: tn.smartrh.core.payroll.profile.PayrollProfile? = null,
 )
 
 /** Paramètres propres à l'appareil : JAMAIS synchronisés. */
@@ -78,5 +80,8 @@ object Cols {
     val DOCUMENTS = Col("documents", EmployeeDocument.serializer(), { it.id })
     val AUDIT = Col("audit", AuditEntry.serializer(), { "${it.deviceId}-${it.seq.toString().padStart(12, '0')}" })
     val SETTINGS = Col("settings", AppSettings.serializer(), { it.id })
+    val VARIABLES = Col("variables", tn.smartrh.core.payroll.profile.MonthlyVariables.serializer(), { it.id })
+    val REFERENCES = Col("references", tn.smartrh.core.payroll.conformity.ReferencePayslip.serializer(), { it.id })
+    val CUMUL_REPRISES = Col("cumul_reprises", tn.smartrh.core.payroll.profile.CumulReprise.serializer(), { it.id })
     val DEVICE = Col("device_settings", DeviceSettings.serializer(), { it.id }, syncable = false)
 }

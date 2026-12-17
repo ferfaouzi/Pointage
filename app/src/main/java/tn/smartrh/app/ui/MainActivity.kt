@@ -114,6 +114,8 @@ fun Root(state: AppState, activity: MainActivity) {
                         Route.Audit -> AuditScreen(state)
                         Route.Settings -> SettingsScreen(state, activity)
                         Route.Users -> UsersScreen(state)
+                        Route.Conformity -> ConformityScreen(state)
+                        is Route.ConformityResult -> ConformityResultScreen(state, r.refId)
                     }
                 }
             }

@@ -43,6 +43,8 @@ data class Loan(
     val schedule: List<LoanInstallment> = emptyList(),
     val status: FinanceStatus = FinanceStatus.DEMANDEE,
     val approvedBy: String? = null,
+    /** Code imprimé dans la colonne quantité du bulletin (ex. « 02 »). */
+    val printCode: String = "",
 ) {
     val remaining: BigDecimal get() = schedule.filter { !it.paid }.fold(Money.ZERO) { a, b -> a + b.amount }.r3()
 }
